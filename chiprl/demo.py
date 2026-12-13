@@ -1,12 +1,7 @@
-"""One-minute live demo of the environment, suitable for a screen share.
+"""Show the verification-gated environment from a recorded or fresh run.
 
-    python -m chiprl.demo            # uses cached physical results (fast)
-    python -m chiprl.demo --fresh    # re-runs place-and-route (about 30 s more)
-
-Steps: show a Claude-written priority encoder, simulate it, prove it
-equivalent to the reference, prove that a buggy variant is not (with a
-counterexample), estimate its PPA at the floorplan stage, then report the
-verified post-route score against the baseline.
+    python -m chiprl.demo            # replay the recorded agent-tool timeline
+    python -m chiprl.demo --fresh    # run simulation, proof and OpenROAD locally
 """
 from __future__ import annotations
 
@@ -17,10 +12,7 @@ import json
 import time
 from pathlib import Path
 
-from chiprl.agentic_env import TASKS, run_estimate, run_simulation
 from chiprl.benchmarks import ROOT
-from chiprl.evaluate import evaluate
-from chiprl.formal_v2 import check
 
 EPISODE = ROOT / "results/agentic_eval_v1/priority32__full_tools__claude-sonnet-5__r1/episode.json"
 BUGGY = ROOT / ".chiprl/demo/priority32_missing_hold.v"
@@ -30,13 +22,23 @@ def step(title: str) -> None:
     print(f"\n== {title}")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--fresh", action="store_true", help="re-run place-and-route uncached")
-    args = parser.parse_args()
+def replay(episode: dict) -> None:
+    print(f"Recorded {episode['model']} episode for {episode['task']}")
+    for i, call in enumerate(episode["calls"], 1):
+        result = call["result"]
+        print(f"  {i:2}  {call['tool']:<18} {result['status']:<12} {call['wall_s']:>6.2f} s")
+    print(f"Verified routed score {episode['best_score']:.6f} "
+          f"({episode['best_minus_baseline']:+.6f} over baseline)")
+    print(f"Evidence: {EPISODE.relative_to(ROOT)}")
+
+
+def live_demo(episode: dict) -> None:
+    from chiprl.agentic_env import TASKS, run_estimate, run_simulation
+    from chiprl.evaluate import evaluate
+    from chiprl.formal_v2 import check
+
     task = TASKS["priority32"]
     bench = task.benchmark
-    episode = json.loads(EPISODE.read_text())
     best = ROOT / max((s for s in episode["submissions"] if s["status"] == "OK"),
                       key=lambda s: s["score"])["rtl"]
     start = time.perf_counter()
@@ -73,12 +75,23 @@ def main() -> None:
 
     step("6. Verified post-route score (OpenROAD, Nangate45)")
     with contextlib.redirect_stdout(io.StringIO()):
-        r = evaluate(best.relative_to(ROOT), benchmark=bench, cache=not args.fresh, clean=args.fresh)
+        r = evaluate(best.relative_to(ROOT), benchmark=bench, cache=False, clean=True)
     base = task.baseline_result()
     print(f"   area {r['area']} um^2, WNS {r['wns']} ns, reward {r['proxy_reward_v0']}"
           f"  (baseline {base['proxy_reward_v0']}, delta {r['proxy_reward_v0'] - base['proxy_reward_v0']:+.3f})"
           f"{'  [cached]' if r['cache_hit'] else ''}")
     print(f"\nDone in {time.perf_counter() - start:.0f} s.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fresh", action="store_true", help="requires Linux, Verilator and ORFS")
+    args = parser.parse_args()
+    episode = json.loads(EPISODE.read_text(encoding="utf-8"))
+    if args.fresh:
+        live_demo(episode)
+    else:
+        replay(episode)
 
 
 if __name__ == "__main__":

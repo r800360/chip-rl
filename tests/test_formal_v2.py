@@ -4,6 +4,7 @@ Runs Yosys in the ORFS container (under a second per case).
 """
 from __future__ import annotations
 
+import os
 import shutil
 
 import pytest
@@ -12,7 +13,11 @@ from chiprl.benchmarks import ROOT, get_benchmark
 from chiprl.formal import check_equivalence as check_v1
 from chiprl.formal_v2 import check
 
-pytestmark = pytest.mark.skipif(shutil.which("docker") is None, reason="needs the ORFS image")
+LOCAL = os.environ.get("CHIPRL_LOCAL_YOSYS") == "1"
+pytestmark = pytest.mark.skipif(
+    shutil.which("yosys" if LOCAL else "docker") is None,
+    reason="needs Yosys (CHIPRL_LOCAL_YOSYS=1) or the ORFS Docker image",
+)
 
 AGENT = ROOT / "rtl/agentic_eval_v1"
 LUT_POPCOUNT = AGENT / "popcount32__full_tools__claude-sonnet-5__r3/call07_prove_equivalence_93087ab3842e.v"
@@ -27,12 +32,14 @@ def test_baseline_proven():
 
 def test_case_lookup_table_now_proven():
     # v1 rejects it: Yosys proc turns the case table into ROMs equiv_make cannot read.
-    assert not check_v1(LUT_POPCOUNT, get_benchmark("popcount32"))["formal_ok"]
+    if not LOCAL:
+        assert not check_v1(LUT_POPCOUNT, get_benchmark("popcount32"))["formal_ok"]
     assert check(LUT_POPCOUNT, get_benchmark("popcount32"))["status"] == "PROVEN"
 
 
 def test_hierarchical_design_now_proven():
-    assert not check_v1(HIERARCHICAL_CMP, get_benchmark("cmp32"))["formal_ok"]
+    if not LOCAL:
+        assert not check_v1(HIERARCHICAL_CMP, get_benchmark("cmp32"))["formal_ok"]
     assert check(HIERARCHICAL_CMP, get_benchmark("cmp32"))["status"] == "PROVEN"
 
 
@@ -46,3 +53,14 @@ def test_missing_reset_gets_counterexample():
 
 def test_async_reset_is_rejected():
     assert check(ASYNC_RESET_CMP, get_benchmark("cmp32"))["status"] in ("UNSUPPORTED", "NOT_EQUIVALENT")
+
+
+def test_missing_hold_returns_counterexample():
+    path = ROOT / "tests/fixtures/addpipe16_missing_hold.v"
+    result = check(path, get_benchmark("addpipe16"))
+    assert result["status"] == "NOT_EQUIVALENT"
+    steps = {}
+    for row in result["counterexample"]:
+        steps.setdefault(row["step"], {})[row["signal"]] = row["hex"]
+    assert steps[1]["in_rst_n"] == "0"
+    assert any(step["gold.y_o"] != step["gate.y_o"] for cycle, step in steps.items() if cycle > 1)

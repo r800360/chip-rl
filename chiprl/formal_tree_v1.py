@@ -41,6 +41,7 @@ import hashlib
 import json
 import os
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -285,7 +286,9 @@ def run_yosys_batch(
     *,
     timeout_s: int,
 ) -> list[dict[str, Any]]:
-    """Run several Yosys scripts in one container; one log per script."""
+    """Use the frozen ORFS container by default, or local Yosys when requested."""
+    if os.environ.get("CHIPRL_LOCAL_YOSYS") == "1":
+        return [_run_local_yosys(script, timeout_s) for script in scripts]
     env = os.environ.copy()
     env.setdefault("OR_IMAGE", "openroad/orfs:local")
     commands = []
@@ -307,25 +310,42 @@ def run_yosys_batch(
         if line.startswith("CHIPRL_STEP "):
             _, name, rc, start, end = line.split()
             timing[name] = (int(rc), float(end) - float(start))
-    results = []
-    for script in scripts:
-        log = script.with_suffix(".log")
-        text = log.read_text() if log.is_file() else ""
-        rc, runtime = timing.get(script.name, (None, None))
-        cells = None
-        for row in text.splitlines():
-            if row.strip().startswith("Of those cells"):
-                cells = row.strip()
-        results.append({
-            "script": script.name,
-            "returncode": rc,
-            "timed_out": rc in (124, 137),
-            "proven": rc == 0 and PROVEN_MARKER in text,
-            "equiv_summary": cells,
-            "runtime_s": None if runtime is None else round(runtime, 3),
-            "log_tail": "\n".join(text.splitlines()[-15:]),
-        })
-    return results
+    return [_proof_record(script, *timing.get(script.name, (None, None))) for script in scripts]
+
+
+def _run_local_yosys(script: Path, timeout_s: int) -> dict[str, Any]:
+    log = script.with_suffix(".log")
+    with tempfile.TemporaryDirectory(prefix="chiprl-yosys-") as temp:
+        local = Path(temp) / "proof.ys"
+        local.write_text(script.read_text().replace("/work/", "./"), encoding="utf-8")
+        start = time.perf_counter()
+        try:
+            with log.open("w", encoding="utf-8") as stream:
+                completed = subprocess.run(
+                    ["yosys", "-Q", "-T", "-s", str(local)], cwd=ROOT,
+                    timeout=timeout_s, stdout=stream, stderr=subprocess.STDOUT,
+                )
+            code = completed.returncode
+        except subprocess.TimeoutExpired:
+            code = 124
+        return _proof_record(script, code, time.perf_counter() - start)
+
+
+def _proof_record(script: Path, rc: int | None, runtime: float | None) -> dict[str, Any]:
+    log = script.with_suffix(".log")
+    text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+    lines = text.splitlines()
+    cells = next((line.strip() for line in reversed(lines)
+                  if line.strip().startswith("Of those cells")), None)
+    return {
+        "script": script.name,
+        "returncode": rc,
+        "timed_out": rc in (124, 137),
+        "proven": rc == 0 and PROVEN_MARKER in text,
+        "equiv_summary": cells,
+        "runtime_s": None if runtime is None else round(runtime, 3),
+        "log_tail": "\n".join(lines[-15:]),
+    }
 
 
 # ---------------------------------------------------------------------------

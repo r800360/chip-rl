@@ -1,5 +1,20 @@
 # Reproduce
 
+## Local verification and FPGA experiment
+
+On Linux or WSL, use Python 3.12, Yosys 0.52 or newer, Icarus Verilog, and Node.js. The FPGA run also needs `nextpnr-ice40`. See [the recorded versions](FPGA.md#reproduce).
+
+```bash
+python -m chiprl.demo
+python -m pip install -r requirements.txt
+CHIPRL_LOCAL_YOSYS=1 python -m pytest -q tests
+python -m experiments.audit_conditioned_policy_gradient_v1 --output .chiprl/gradient-audit.json
+python -m analysis.fpga_benchmark
+python -m analysis.studio_data --check                  # use the recorded Yosys version
+```
+
+Git uses LF for byte-level source hashes. For a frozen experiment, use a fresh checkout of its table tag with `git -c core.autocrlf=false clone ...` or a tagged worktree with LF files. The current release includes evaluator fixes and native proof support, so older protocol hash guards can reject it. Run the release's [Studio](STUDIO.md) to inspect stored outcomes without the original image.
+
 ## Setup (Ubuntu 24.04, x86-64)
 
 ```bash
@@ -10,7 +25,8 @@ sudo apt install -y git make g++ python3-venv verilator yosys graphviz   # Veril
 # 2. OpenROAD-flow-scripts, built locally (the prebuilt image crashed with SIGILL on this CPU)
 git clone --recursive https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts ~/eda/OpenROAD-flow-scripts
 git -C ~/eda/OpenROAD-flow-scripts checkout 3a964e13f11a4e435aac01ffa14db0a7d2853720
-# build the image, tag it openroad/orfs:local, then:
+git -C ~/eda/OpenROAD-flow-scripts submodule update --init --recursive
+# Build and tag the image following the instructions at that ORFS revision.
 echo 'export OR_IMAGE=openroad/orfs:local' >> ~/.bashrc
 
 # 3. Python
@@ -33,7 +49,7 @@ A design that was already evaluated returns from cache (`"cache_hit": true`). Ad
 
 ## Experiment index
 
-Every study has a protocol committed before measurement and a git tag. Runners refuse to start if a hashed source file has changed, and refuse to overwrite existing results.
+Preregistered studies have protocols committed before measurement. The table also includes exploratory runs. Frozen runners reject changed source hashes and guard against overwriting study outputs.
 
 | Study (date) | Protocol | Runner | Results | Tag |
 |---|---|---|---|---|

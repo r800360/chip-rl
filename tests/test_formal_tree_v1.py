@@ -8,6 +8,7 @@ Run:  pytest -q tests/test_formal_tree_v1.py
 """
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -27,7 +28,8 @@ SEEDS = ROOT / "rtl/generated/lanesum16x8_tree_arch_seed_v1"
 MUTANTS = ROOT / ".chiprl/formal_tree/mutants"
 
 pytestmark = pytest.mark.skipif(
-    shutil.which("docker") is None, reason="needs the ORFS Docker image"
+    shutil.which("yosys" if os.environ.get("CHIPRL_LOCAL_YOSYS") == "1" else "docker") is None,
+    reason="needs Yosys (CHIPRL_LOCAL_YOSYS=1) or the ORFS Docker image",
 )
 
 

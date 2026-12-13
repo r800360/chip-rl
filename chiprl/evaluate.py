@@ -472,7 +472,8 @@ def evaluate(
         ])
 
         functional = (
-            sim_result.returncode == 0
+        sim_result is not None
+        and sim_result.returncode == 0
             and benchmark.pass_marker
             in sim_result.stdout
         )

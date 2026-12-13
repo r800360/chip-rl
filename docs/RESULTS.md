@@ -1,5 +1,7 @@
 # Results
 
+For the later iCE40 carry-chain ablation, see [FPGA results](FPGA.md). Use [Studio](https://r800360.github.io/chip-rl/) to inspect waveforms, policy trajectories, and individual agent tool responses.
+
 All numbers come from frozen records in `results/`. Reward is `proxy_reward_v0 = 10 * WNS_ns - 0.001 * area_um2` (higher is better) and is only defined for designs that passed simulation and formal equivalence. "Gain" means improvement over the best of a study's shared seed designs.
 
 ## At a glance

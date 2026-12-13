@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Step through RTL, replay measured search runs, and inspect ASIC and FPGA implementation tradeoffs.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+  <title>Chip-RL Studio</title>
+  <link rel="icon" href="studio/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="studio/style.css">
+  <script src="studio/evidence.js" defer></script>
+  <script src="studio/netlist.js" defer></script>
+  <script src="studio/studio.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to workbench</a>
+  <header class="masthead">
+    <div class="page masthead-inner">
+      <a class="brand" href="#circuit"><img src="studio/mark.svg" width="34" height="34" alt="">Chip-RL <span>Studio</span></a>
+      <nav class="links" aria-label="Project">
+        <a href="https://github.com/r800360/chip-rl" target="_blank" rel="noopener">Source</a>
+        <a href="https://github.com/r800360/chip-rl/releases/latest" target="_blank" rel="noopener" class="button secondary">Download desktop <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+  <main class="page">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <p class="eyebrow">SOLO PROJECT BY ROHAN SACHDEVA</p>
+        <h1 id="title">Verified RTL<br class="hero-break"> optimization.</h1>
+        <p class="lede">Step through a clocked circuit, replay a search policy, and see how the same RTL maps to ASIC and FPGA hardware.</p>
+      </div>
+      <dl class="hero-data" aria-label="Research dataset">
+        <div><dt>Routed ASIC designs</dt><dd id="total-designs">—</dd></div>
+        <div><dt>Benchmarks</dt><dd id="total-tasks">—</dd></div>
+        <div><dt>Agent episodes</dt><dd id="total-episodes">—</dd></div>
+      </dl>
+    </section>
+    <nav class="tabs" aria-label="Workbench">
+      <a href="#circuit" aria-current="page">Circuit</a>
+      <a href="#learning">RL replay</a>
+      <a href="#physical">Physical design</a>
+      <a href="#agent">Agent tools</a>
+    </nav>
+    <div id="workspace">
+      <noscript>Enable JavaScript to step the circuit and replay the research runs.</noscript>
+      <section class="panel" id="circuit" data-panel aria-labelledby="circuit-title">
+        <header class="section-heading">
+          <div><h2 id="circuit-title">Inspect a clock edge</h2><p>Two Yosys-compiled 16-bit adders execute on each rising edge.</p></div>
+          <label class="select-label">Scenario
+            <select id="scenario">
+              <option value="correct">Correct candidate</option>
+              <option value="mutant" selected>Missing output hold</option>
+              <option value="witness">Yosys counterexample</option>
+            </select>
+          </label>
+        </header>
+        <div class="work-grid">
+          <div class="scope">
+            <div class="scope-top">
+              <div><h3>Signal trace</h3><p id="edge-readout">Clock edge 1</p></div>
+              <span class="signal-state" id="match-status" role="status">Reset</span>
+            </div>
+            <div class="scope-visual" id="waveform"></div>
+            <div class="transport">
+              <div class="button-group">
+                <button id="c-prev" aria-label="Previous clock edge" title="Previous clock edge">←</button>
+                <button id="c-play">Play</button>
+                <button id="c-next" aria-label="Next clock edge" title="Next clock edge">→</button>
+              </div>
+              <label class="slider"><span class="sr-only">Clock edge</span><input id="c-timeline" type="range" min="1" max="8" value="3"></label>
+              <button id="vcd-export" class="quiet" aria-live="polite">Export VCD</button>
+            </div>
+          </div>
+          <aside class="card register-card">
+            <h3>Output register</h3>
+            <p id="register-note" aria-live="polite"></p>
+            <div class="datapath" aria-label="Adder feeds the data input. Reset and valid control what the rising edge stores.">
+              <div><span>a_i + b_i</span><strong id="sum-data">—</strong></div>
+              <span aria-hidden="true">→</span>
+              <div><span>D → Q</span><strong id="q-data">—</strong></div>
+            </div>
+            <dl class="kv" id="register-values"></dl>
+            <form id="edge-form">
+              <div class="input-pair">
+                <label>a_i (hex)<input id="input-a" value="0001" inputmode="text" pattern="[0-9A-Fa-f]{1,4}" maxlength="4" required></label>
+                <label>b_i (hex)<input id="input-b" value="0002" inputmode="text" pattern="[0-9A-Fa-f]{1,4}" maxlength="4" required></label>
+              </div>
+              <div class="checks"><label><input type="checkbox" id="input-valid" checked> Valid</label><label><input type="checkbox" id="input-reset"> Reset</label></div>
+              <button type="submit" class="primary">Clock custom input</button>
+              <p class="fine">Branches from the selected edge.</p>
+            </form>
+          </aside>
+        </div>
+        <details class="card code-card">
+          <summary>Read the candidate RTL</summary>
+          <div class="source-meta"><a id="rtl-source" target="_blank" rel="noopener">View source</a><span id="sim-version"></span></div>
+          <pre><code id="rtl-code"></code></pre>
+        </details>
+      </section>
+      <section class="panel" id="learning" data-panel hidden aria-labelledby="learning-title">
+        <header class="section-heading">
+          <div><h2 id="learning-title">What did learning change?</h2><p>Replay matched 16-query runs from the cross-family control study.</p></div>
+          <label class="select-label">Benchmark and RNG seed<select id="run-picker"></select></label>
+        </header>
+        <div class="work-grid">
+          <article class="card chart-card">
+            <div class="card-heading"><div><h3>Best verified reward</h3><p>Gain over the same eight measured seed designs.</p></div><strong id="query-label" class="mono"></strong></div>
+            <div id="reward-chart" class="chart"></div>
+            <div class="legend"><span class="series-green">Learning</span><span class="series-blue">Frozen</span><span class="series-gray">Count-matched uniform</span></div>
+            <div class="transport light">
+              <div class="button-group"><button id="r-prev" aria-label="Previous query">←</button><button id="r-play">Play</button><button id="r-next" aria-label="Next query">→</button></div>
+              <label class="slider"><span class="sr-only">EDA query</span><input id="r-timeline" type="range" min="0" max="16" value="0"></label>
+              <a id="run-source" target="_blank" rel="noopener">Raw run ↗</a>
+            </div>
+          </article>
+          <aside class="card">
+            <h3>Hierarchical policy</h3>
+            <p>Sample cut count <var>K</var>, then choose <var>K</var> distinct boundary positions.</p>
+            <div id="policy-bars" class="policy-bars"></div>
+            <p class="fine">Count softmax before duplicate rejection. Bars show the six largest current probabilities.</p>
+            <dl class="kv" id="query-values"></dl>
+            <a id="query-source" target="_blank" rel="noopener">Candidate RTL ↗</a>
+          </aside>
+        </div>
+        <article class="card evidence-card">
+          <div><h3>Frozen-policy ablation</h3><p id="pair-summary"></p><p>Matched initialization, RNG seed, and EDA budget isolate online updates. Reward is the increase in best verified score.</p>
+            <a id="pair-source" target="_blank" rel="noopener">Paired results ↗</a></div>
+          <img src="figures/rl_learning_vs_frozen.png" alt="Paired final rewards across four studies cluster near zero." loading="lazy">
+        </article>
+      </section>
+      <section class="panel" id="physical" data-panel hidden aria-labelledby="physical-title">
+        <header class="section-heading">
+          <div><h2 id="physical-title">Where timing comes from</h2><p>Compare the routed FPGA experiment and the original ASIC measurements.</p></div>
+        </header>
+        <div class="work-grid">
+          <article class="card chart-card">
+            <div class="card-heading"><div><h3>32-bit adder · iCE40 HX8K</h3><p>Fmax across five routing seeds. Bars show medians and seed ranges.</p></div></div>
+            <div id="fpga-chart" class="chart"></div>
+            <p id="fpga-takeaway"></p>
+            <a id="fpga-source" target="_blank" rel="noopener">Routes and tool versions ↗</a>
+          </article>
+          <aside class="card">
+            <h3>Critical path</h3><p>Launch register → logic and routing → capture register.</p>
+            <label class="select-label">Variant<select id="fpga-variant"></select></label>
+            <label class="select-label">Routing seed<select id="fpga-seed"></select></label>
+            <dl class="kv" id="fpga-path"></dl>
+            <p class="fine">Unconstrained I/O. The common harness measures internal register timing.</p>
+          </aside>
+        </div>
+        <article class="card evidence-card">
+          <div><h3>ASIC screening</h3><p id="asic-finding"></p><div id="stage-table"></div>
+            <a id="asic-source" target="_blank" rel="noopener">Multi-fidelity records ↗</a></div>
+          <figure><img src="figures/layout_gallery.jpg" alt="Routed OpenROAD layouts for an adder, lane-sum designs, and a popcount tree." loading="lazy"><figcaption>Nangate45 routed layouts · OpenROAD</figcaption></figure>
+        </article>
+        <details class="card code-card">
+          <summary>See the ASIC implementation stages</summary>
+          <figure class="flow-figure"><img src="figures/flow_stages.gif" alt="OpenROAD layout progressing through floorplan, placement, clock-tree synthesis, and routing." loading="lazy"></figure>
+        </details>
+      </section>
+      <section class="panel" id="agent" data-panel hidden aria-labelledby="agent-title">
+        <header class="section-heading">
+          <div><h2 id="agent-title">Replay a tool-using model</h2><p>Claude Sonnet 5 optimizes a 32-bit priority encoder in a recorded episode.</p></div>
+          <a id="episode-source" target="_blank" rel="noopener">Episode JSON ↗</a>
+        </header>
+        <div class="agent-grid">
+          <article class="card"><h3>Tool calls</h3><div id="agent-calls" class="agent-calls"></div></article>
+          <article class="card">
+            <h3 id="call-title">Tool response</h3><p id="call-note"></p>
+            <dl class="kv" id="call-response"></dl>
+            <a id="call-source" target="_blank" rel="noopener">Input RTL ↗</a>
+          </article>
+        </div>
+        <article class="card evidence-card">
+          <div><h3>Tool-access ablation</h3><p id="agent-takeaway"></p></div>
+          <div id="agent-comparison"></div>
+        </article>
+      </section>
+    </div>
+    <footer class="footer">
+      <strong>Chip-RL Studio</strong>
+      <div><a href="https://github.com/r800360/chip-rl/blob/main/docs/RESULTS.md" target="_blank" rel="noopener">Research report</a><a href="https://github.com/r800360/chip-rl/blob/main/docs/REPRODUCE.md" target="_blank" rel="noopener">Reproduce</a></div>
+    </footer>
+  </main>
+</body>
+</html>

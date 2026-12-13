@@ -17,3 +17,5 @@ resources/
 
 # Test and proof scratch space
 .pytest_cache/
+/desktop/node_modules/
+/desktop/dist/

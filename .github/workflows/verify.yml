@@ -1,0 +1,32 @@
+name: Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verification:
+    runs-on: ubuntu-24.04
+    container: debian:trixie-slim
+    timeout-minutes: 10
+    steps:
+      - name: Install tooling
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git iverilog nodejs python3 python3-venv yosys nextpnr-ice40
+      - uses: actions/checkout@v4
+      - name: Verify proofs and the browser netlist
+        run: |
+          python3 -m venv /tmp/chiprl
+          /tmp/chiprl/bin/pip install -r requirements.txt
+          CHIPRL_LOCAL_YOSYS=1 /tmp/chiprl/bin/python -m pytest -q tests
+          node --check docs/studio/studio.js
+      - name: Reproduce the gradient audit and FPGA sweep
+        run: |
+          /tmp/chiprl/bin/python -m experiments.audit_conditioned_policy_gradient_v1 --output .chiprl/gradient-audit.json
+          /tmp/chiprl/bin/python -m analysis.fpga_benchmark

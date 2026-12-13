@@ -37,8 +37,9 @@ def logic_bbox(def_path, margin_um=4.0):
 
 
 size = int(globals().get("size", "1400"))
+gds_path, def_path, output = (globals()[key] for key in ("gds", "def_", "out"))
 layout = pya.Layout()  # standalone layouts are editable
-layout.read(gds)  # noqa: F821  (set by -rd)
+layout.read(gds_path)
 top = layout.top_cell()
 # Drop filler cells so placed logic and routing are visible.
 for inst in [i for i in top.each_inst() if i.cell.name.startswith("FILLCELL")]:
@@ -50,7 +51,7 @@ view.max_hier()
 view.set_config("background-color", "#0d0d0d")
 view.set_config("grid-visible", "false")
 view.set_config("text-visible", "false")
-box = logic_bbox(def_)  # noqa: F821
+box = logic_bbox(def_path)
 view.zoom_box(box)
-view.save_image_with_options(out, size, size, 0, 2, 0, box, False)  # noqa: F821
-print("rendered", out, box)
+view.save_image_with_options(output, size, size, 0, 2, 0, box, False)
+print("rendered", output, box)

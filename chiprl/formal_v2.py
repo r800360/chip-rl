@@ -61,7 +61,8 @@ def cex_script(gold, gold_top, gate, gate_top, depth: int) -> str:
     return "\n".join(_prepare(gold, gold_top, gate, gate_top) + [
         "miter -equiv -flatten -make_assert chiprl_gold chiprl_gate miter",
         "hierarchy -top miter",
-        f"sat -verify -prove-asserts -prove-skip 1 -seq {depth} -set-at 1 in_rst_n 0 "
+        # Yosys 0.52 exits on -verify before printing a failing witness.
+        f"sat -prove-asserts -prove-skip 1 -seq {depth} -set-at 1 in_rst_n 0 "
         "-show-inputs -show-regs -timeout 60 miter",
     ]) + "\n"
 
@@ -105,10 +106,10 @@ def check(candidate: str | Path, benchmark: Benchmark, *, timeout_s: int = 180,
             cex = WORK / f"{benchmark.name}_{digest}_cex.ys"
             cex.write_text(cex_script(benchmark.reference, benchmark.reference_top,
                                       candidate, benchmark.top_module, depth))
-            cex_out = run_yosys_batch([cex], timeout_s=timeout_s)[0]
+            run_yosys_batch([cex], timeout_s=timeout_s)
             cex_log = cex.with_suffix(".log").read_text() if cex.with_suffix(".log").is_file() else ""
             trace = _parse_trace(cex_log)
-            if trace:
+            if trace and "model found: FAIL" in cex_log:
                 result["status"] = "NOT_EQUIVALENT"
                 result["counterexample"] = trace
             elif "SUCCESS" in cex_log:

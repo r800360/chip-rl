@@ -1,6 +1,10 @@
 # Chip-RL: a verified RL environment for RTL optimization
 
+[Open Chip-RL Studio](https://r800360.github.io/chip-rl/) · [Download desktop](https://github.com/r800360/chip-rl/releases/latest) · [Reproduce](docs/REPRODUCE.md)
+
 Chip-RL turns a Verilog file into a verified reward: each candidate is simulated, proven equivalent to a reference with formal methods, and only then taken through a full open-source RTL-to-GDS flow (Yosys, OpenROAD, Nangate45) and scored on post-route timing and area. On top of that evaluator it provides a query-budgeted RL environment, several policy-gradient learners with frozen controls, and a tool-using agent environment for Claude. I used it to run preregistered experiments on 1,752 routed designs across 15 benchmarks.
+
+Studio runs compiled adder logic in the browser, exports VCD waveforms, and replays real policy and agent records. A separate [iCE40 benchmark](docs/FPGA.md) measures how FPGA carry mapping changes the outcome for two equivalent adders.
 
 ![system](docs/figures/pipeline.png)
 
@@ -20,11 +24,10 @@ Chip-RL turns a Verilog file into a verified reward: each candidate is simulated
 ## Quick start
 
 ```bash
-. .venv/bin/activate                                   # Python 3.12, see docs/REPRODUCE.md for setup
-python -m chiprl.demo                                  # one-minute tour: simulate, prove, counterexample, score
-python -m chiprl.evaluate rtl/cmp32/baseline.v --benchmark cmp32
-pytest -q tests/                                       # formal soundness suite
-python -m experiments.agentic_rtl_eval_v1 --models claude-sonnet-5 --tasks cmp32 --conditions full_tools
+python -m chiprl.demo                                  # recorded agent episode, stdlib only
+CHIPRL_LOCAL_YOSYS=1 python -m pytest -q tests          # native proof and simulator checks
+python -m analysis.fpga_benchmark                       # Icarus, Yosys, and nextpnr-ice40
+python -m chiprl.evaluate rtl/cmp32/baseline.v --benchmark cmp32  # requires ORFS
 ```
 
 ## Documentation
@@ -32,6 +35,8 @@ python -m experiments.agentic_rtl_eval_v1 --models claude-sonnet-5 --tasks cmp32
 | Document | Contents |
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Evaluator, verification design, benchmarks, RL environment and policies, agent environment |
+| [STUDIO.md](docs/STUDIO.md) | Live waveform demo, recorded experiments, and desktop packaging |
+| [FPGA.md](docs/FPGA.md) | Routed iCE40 comparison, carry-chain ablation, and measurement scope |
 | [RESULTS.md](docs/RESULTS.md) | Every study with numbers and figures |
 | [JOURNEY.md](docs/JOURNEY.md) | How the project evolved, day by day, and why |
 | [RTL_GALLERY.md](docs/RTL_GALLERY.md) | Annotated RTL: adders, carry-lookahead trees, the reward hack, proof certificate steps |
@@ -46,10 +51,12 @@ chiprl/        evaluate.py (the reward), formal.py and formal_tree_v1.py (equiva
                generators, rl_env.py, policies, agentic_env.py (tools for Claude)
 experiments/   one protocol, runner and amendment set per study, in chronological order
 analysis/      cross-study analyses and figure scripts
-tests/         formal soundness tests
+tests/         formal, evaluator and simulator regressions
+fpga/          registered FPGA benchmark harness
+desktop/      offline Studio packaging
 rtl/ sim/ orfs/  designs, references, testbenches, OpenROAD configs
 results/       frozen records (evaluations/, rl_runs/, per-study folders)
 docs/          documentation and figures
 ```
 
-**Stack:** Verilog/SystemVerilog, Verilator, Yosys (formal equivalence, synthesis), OpenROAD-flow-scripts (placement, CTS, routing, OpenSTA), Nangate45, KLayout, Docker, Python, Claude API.
+**Stack:** Verilog/SystemVerilog, Verilator, Icarus Verilog, Yosys, OpenROAD, Nangate45, nextpnr, iCE40, Python, Claude API, JavaScript, Electron.

@@ -1,0 +1,17 @@
+{
+  "name": "chip-rl-studio",
+  "productName": "Chip-RL Studio",
+  "version": "1.1.0",
+  "description": "Offline circuit simulator and research evidence explorer",
+  "author": "Rohan Sachdeva",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "package": "node package.cjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.7.0"
+  }
+}
