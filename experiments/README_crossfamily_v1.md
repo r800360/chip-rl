@@ -1,4 +1,4 @@
-# Cross-family causal follow-up (v1) — 32-bit circuits
+# Cross-family causal follow-up (v1) - 32-bit circuits
 
 This bundle was generated from the user's uploaded, hash-validated
 `multiwidth_results_bundle.zip`. It creates a **new** experiment; it does not
